@@ -68,27 +68,6 @@ export interface GameEvent {
   probability: number;
 }
 
-export interface Commission {
-  id: string;
-  goodsId: string;
-  goodsName?: string;
-  destinationId: string;
-  destinationName?: string;
-  quantity: number;
-  reward: number;
-  deadlineHours: number;
-  fragility: number;
-  isAccepted: boolean;
-  isShipped?: boolean;
-  isCompleted?: boolean;
-  createdAt?: number;
-  acceptedAt?: number;
-  acceptedGameHours?: number;
-  shippedAt?: number;
-  shippedGameHours?: number;
-  completedAt?: number;
-}
-
 export interface PlayerVehicle {
   id: string;
   vehicleId: string;
@@ -213,6 +192,7 @@ export interface Commission {
   isAccepted: boolean;
   isShipped?: boolean;
   isCompleted?: boolean;
+  isNegotiationBroken?: boolean;
   createdAt?: number;
   acceptedAt?: number;
   acceptedGameHours?: number;
@@ -223,6 +203,7 @@ export interface Commission {
   specialTerms?: SpecialTerms;
   advancePaymentReceived?: number;
   lightDamagePenaltyPaid?: boolean;
+  advancePaymentBooked?: boolean;
 }
 
 export interface SettlementResult {

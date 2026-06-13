@@ -275,6 +275,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     const state = get();
     const commission = state.commissions.find(c => c.id === commissionId);
     if (!commission) return false;
+    if (commission.isNegotiationBroken) {
+      set({ error: '该委托谈判已破裂，无法承接' });
+      return false;
+    }
     
     const goods = state.goodsList.find(g => g.id === commission.goodsId);
     if (!goods) return false;
@@ -293,31 +297,40 @@ export const useGameStore = create<GameState>((set, get) => ({
     
     const acceptedGameHours = calculateTotalGameHours(state.player.currentDay, state.player.timeOfDay);
     
-    const updatedCommissions = state.commissions.map(c =>
-      c.id === commissionId ? {
-        ...c,
-        isAccepted: true,
-        acceptedAt: Date.now(),
-        acceptedGameHours,
-      } : c
-    );
-    
     const newLedgerEntries: LedgerEntry[] = [...state.ledger];
     let updatedGold = state.player.gold;
+    let advancePaymentBooked = !!commission.advancePaymentBooked;
     
-    if (commission.specialTerms?.advancePayment && commission.specialTerms.advancePayment > 0) {
-      updatedGold += commission.specialTerms.advancePayment;
+    const existingAdvanceInLedger = state.ledger.some(
+      e => e.category === '预付款' && e.description.includes(goods.name) && e.amount === commission.specialTerms?.advancePayment
+    );
+    
+    const advanceToPay = commission.specialTerms?.advancePayment || 0;
+    
+    if (advanceToPay > 0 && !advancePaymentBooked && !existingAdvanceInLedger) {
+      updatedGold += advanceToPay;
+      advancePaymentBooked = true;
       newLedgerEntries.push({
         id: generateId(),
         type: 'income',
         description: `预付款 - ${goods.name}`,
-        amount: commission.specialTerms.advancePayment,
+        amount: advanceToPay,
         date: getCurrentDate(state.player.currentDay),
         day: state.player.currentDay,
         category: '预付款',
         createdAt: Date.now(),
       });
     }
+    
+    const updatedCommissions = state.commissions.map(c =>
+      c.id === commissionId ? {
+        ...c,
+        isAccepted: true,
+        acceptedAt: Date.now(),
+        acceptedGameHours,
+        advancePaymentBooked,
+      } : c
+    );
     
     const usedSpace = currentLoad + newLoad;
     
@@ -328,11 +341,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       ledger: newLedgerEntries,
     });
     
-    if (commission.specialTerms?.advancePayment && commission.specialTerms.advancePayment > 0) {
+    if (commission.specialTerms?.advancePayment && commission.specialTerms.advancePayment > 0 && advancePaymentBooked) {
       const entry = newLedgerEntries[newLedgerEntries.length - 1];
       api.ledger.post(entry);
     }
     
+    get().saveGame();
     return true;
   },
   
@@ -340,6 +354,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     const state = get();
     const commission = state.commissions.find(c => c.id === commissionId);
     if (!commission) return false;
+    if (commission.isNegotiationBroken) {
+      set({ error: '该委托谈判已破裂，无法承接' });
+      return false;
+    }
     
     const finalized = finalizeCommissionWithTerms(commission, terms);
     
@@ -360,31 +378,40 @@ export const useGameStore = create<GameState>((set, get) => ({
     
     const acceptedGameHours = calculateTotalGameHours(state.player.currentDay, state.player.timeOfDay);
     
-    const updatedCommissions = state.commissions.map(c =>
-      c.id === commissionId ? {
-        ...finalized,
-        isAccepted: true,
-        acceptedAt: Date.now(),
-        acceptedGameHours,
-      } : c
-    );
-    
     const newLedgerEntries: LedgerEntry[] = [...state.ledger];
     let updatedGold = state.player.gold;
+    let advancePaymentBooked = !!commission.advancePaymentBooked;
     
-    if (terms.advancePayment > 0) {
-      updatedGold += terms.advancePayment;
+    const existingAdvanceInLedger = state.ledger.some(
+      e => e.category === '预付款' && e.description.includes(goods.name) && e.amount === terms.advancePayment
+    );
+    
+    const advanceToPay = terms.advancePayment || 0;
+    
+    if (advanceToPay > 0 && !advancePaymentBooked && !existingAdvanceInLedger) {
+      updatedGold += advanceToPay;
+      advancePaymentBooked = true;
       newLedgerEntries.push({
         id: generateId(),
         type: 'income',
         description: `预付款 - ${goods.name}`,
-        amount: terms.advancePayment,
+        amount: advanceToPay,
         date: getCurrentDate(state.player.currentDay),
         day: state.player.currentDay,
         category: '预付款',
         createdAt: Date.now(),
       });
     }
+    
+    const updatedCommissions = state.commissions.map(c =>
+      c.id === commissionId ? {
+        ...finalized,
+        isAccepted: true,
+        acceptedAt: Date.now(),
+        acceptedGameHours,
+        advancePaymentBooked,
+      } : c
+    );
     
     const usedSpace = currentLoad + newLoad;
     
@@ -397,7 +424,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       showNegotiation: false,
     });
     
-    if (terms.advancePayment > 0) {
+    if (terms.advancePayment > 0 && advancePaymentBooked) {
       const entry = newLedgerEntries[newLedgerEntries.length - 1];
       api.ledger.post(entry);
     }
@@ -410,6 +437,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     const state = get();
     const commission = state.commissions.find(c => c.id === commissionId);
     if (!commission || !commission.merchant) return;
+    if (commission.isNegotiationBroken) {
+      set({ error: '该委托谈判已破裂，无法再次谈判' });
+      return;
+    }
     
     const negState = createInitialNegotiationState(commission, commission.merchant);
     set({
@@ -423,7 +454,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!state.negotiationState) return;
     
     const commission = state.commissions.find(c => c.id === state.negotiationState?.commissionId);
-    if (!commission) return;
+    if (!commission || commission.isNegotiationBroken) return;
     
     const result = performNegotiationAction(
       state.negotiationState,
@@ -433,9 +464,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     );
     
     if (result.breakdown) {
+      const updatedCommissions = state.commissions.map(c =>
+        c.id === commission.id ? { ...c, isNegotiationBroken: true } : c
+      );
       set({
         negotiationState: result.newState,
-        error: `谈判破裂！${state.negotiationState.merchant.name} 已离开。`,
+        commissions: updatedCommissions,
+        error: `谈判破裂！${state.negotiationState.merchant.name} 已离开，该委托失效。`,
       });
     } else {
       set({
@@ -450,6 +485,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     
     const commissionId = state.negotiationState.commissionId;
     const terms = state.negotiationState.currentTerms;
+    const commission = state.commissions.find(c => c.id === commissionId);
+    if (!commission || commission.isNegotiationBroken) return false;
     
     return get().acceptCommissionWithTerms(commissionId, terms);
   },

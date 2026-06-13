@@ -60,27 +60,47 @@ const CommissionCard = ({
 
   return (
     <div className={`relative bg-white rounded-xl shadow-md border-2 transition-all hover:shadow-lg ${
-      isSelected ? 'border-amber-500 ring-2 ring-amber-500/30' : 'border-slate-200'
-    } ${commission.isAccepted ? 'opacity-60' : ''}`}>
-      {isEmergency && (
+      isSelected ? 'border-amber-500 ring-2 ring-amber-500/30' : 
+      commission.isNegotiationBroken ? 'border-red-200' : 'border-slate-200'
+    } ${commission.isAccepted || commission.isNegotiationBroken ? 'opacity-60' : ''}`}>
+      {isEmergency && !commission.isNegotiationBroken && (
         <div className="absolute -top-2 -right-2 px-2 py-0.5 bg-red-500 text-white text-xs font-bold rounded-full">
           紧急
+        </div>
+      )}
+      {commission.isNegotiationBroken && (
+        <div className="absolute -top-2 -right-2 px-2 py-0.5 bg-slate-700 text-white text-xs font-bold rounded-full flex items-center gap-1">
+          <AlertTriangle className="w-3 h-3" />
+          已失效
         </div>
       )}
       
       <div className="p-4">
         {merchant && showAccept && !commission.isAccepted && (
-          <div className={`flex items-center gap-2 mb-3 p-2 rounded-lg border ${PERSONALITY_COLORS[merchant.personality]}`}>
-            <span className="text-2xl">{merchant.avatar}</span>
+          <div className={`flex items-center gap-2 mb-3 p-2 rounded-lg border ${
+            commission.isNegotiationBroken 
+              ? 'bg-slate-50 border-slate-200 text-slate-500' 
+              : PERSONALITY_COLORS[merchant.personality]
+          }`}>
+            <span className="text-2xl">{commission.isNegotiationBroken ? '😤' : merchant.avatar}</span>
             <div className="flex-1 min-w-0">
-              <div className="font-semibold text-sm truncate">{merchant.name}</div>
+              <div className="font-semibold text-sm truncate">
+                {merchant.name}
+                {commission.isNegotiationBroken && <span className="text-xs ml-1">(已离开)</span>}
+              </div>
               <div className="text-xs opacity-80">
                 <span className="px-1.5 py-0.5 rounded bg-white/50 mr-1">
                   {PERSONALITY_LABELS[merchant.personality]}
                 </span>
-                耐心:{merchant.patience}
+                {!commission.isNegotiationBroken && `耐心:${merchant.patience}`}
               </div>
             </div>
+          </div>
+        )}
+        {commission.isNegotiationBroken && showAccept && !commission.isAccepted && (
+          <div className="mb-3 p-2 bg-red-50 rounded-lg border border-red-100 text-xs text-red-600 flex items-center gap-1">
+            <AlertTriangle className="w-3 h-3" />
+            谈判破裂，委托已失效，请刷新获取新委托
           </div>
         )}
         
@@ -180,18 +200,22 @@ const CommissionCard = ({
             <div className="flex gap-2">
               <button
                 onClick={handleNegotiate}
-                className="flex items-center gap-1 px-3 py-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-sm font-medium rounded-lg hover:from-indigo-400 hover:to-purple-400 transition-all"
+                disabled={commission.isNegotiationBroken}
+                className="flex items-center gap-1 px-3 py-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-sm font-medium rounded-lg hover:from-indigo-400 hover:to-purple-400 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:from-slate-400 disabled:to-slate-400"
               >
                 <MessageSquare className="w-4 h-4" />
                 谈判
               </button>
               <button
                 onClick={handleAccept}
-                disabled={warehouse.usedSpace + commission.quantity * (goods?.weight || 1) > warehouse.capacity}
-                className="flex items-center gap-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-medium rounded-lg hover:from-amber-400 hover:to-orange-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={
+                  commission.isNegotiationBroken ||
+                  warehouse.usedSpace + commission.quantity * (goods?.weight || 1) > warehouse.capacity
+                }
+                className="flex items-center gap-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-medium rounded-lg hover:from-amber-400 hover:to-orange-400 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:from-slate-400 disabled:to-slate-400"
               >
                 <Check className="w-4 h-4" />
-                接单
+                {commission.isNegotiationBroken ? '已失效' : '接单'}
               </button>
             </div>
           )}

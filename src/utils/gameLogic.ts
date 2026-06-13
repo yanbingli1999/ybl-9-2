@@ -188,6 +188,8 @@ export const generateRandomCommissions = (
       deadlineHours: finalDeadline,
       fragility: goods.fragility,
       isAccepted: false,
+      isNegotiationBroken: false,
+      advancePaymentBooked: false,
       createdAt: Date.now(),
       merchant: generateRandomMerchant(),
       specialTerms: { ...DEFAULT_SPECIAL_TERMS },

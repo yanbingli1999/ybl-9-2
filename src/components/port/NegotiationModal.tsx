@@ -41,7 +41,7 @@ const NegotiationModal = () => {
   const finalDeadline = commission.deadlineHours + terms.extendedDeadline;
   const hasAnyTerms = terms.priceCut > 0 || terms.extendedDeadline > 0 || terms.advancePayment > 0 || terms.lightDamagePromise;
 
-  const isBroken = negotiationState.mood <= 10 || error?.includes('谈判破裂');
+  const isBroken = negotiationState.mood <= 10 || error?.includes('谈判破裂') || commission.isNegotiationBroken;
 
   const handleAction = (action: NegotiationAction) => {
     if (isBroken) return;
@@ -77,18 +77,34 @@ const NegotiationModal = () => {
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
       <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-3xl shadow-2xl max-w-4xl w-full overflow-hidden max-h-[95vh] flex flex-col border-4 border-amber-200">
-        <div className="bg-gradient-to-r from-amber-700 to-orange-700 p-5 text-white">
+        <div className={`p-5 text-white ${
+          isBroken 
+            ? 'bg-gradient-to-r from-slate-600 to-slate-800' 
+            : 'bg-gradient-to-r from-amber-700 to-orange-700'
+        }`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div className="text-5xl">{merchant.avatar}</div>
+              <div className="text-5xl">{isBroken ? '😠' : merchant.avatar}</div>
               <div>
-                <div className="flex items-center gap-3">
-                  <h2 className="text-2xl font-bold">{merchant.name}</h2>
-                  <span className={`px-3 py-1 rounded-full text-sm font-medium border ${personalityColor}`}>
-                    {PERSONALITY_LABELS[merchant.personality]}
-                  </span>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <h2 className="text-2xl font-bold">
+                    {merchant.name}
+                    {isBroken && <span className="text-sm ml-1 opacity-80">(拂袖而去)</span>}
+                  </h2>
+                  {!isBroken && (
+                    <span className={`px-3 py-1 rounded-full text-sm font-medium border ${personalityColor}`}>
+                      {PERSONALITY_LABELS[merchant.personality]}
+                    </span>
+                  )}
+                  {isBroken && (
+                    <span className="px-3 py-1 rounded-full text-sm font-medium border bg-red-500/20 border-red-300/50">
+                      谈判破裂
+                    </span>
+                  )}
                 </div>
-                <p className="text-amber-100 text-sm mt-1">{merchant.description}</p>
+                <p className={`text-sm mt-1 ${isBroken ? 'text-slate-300' : 'text-amber-100'}`}>
+                  {isBroken ? '委托已失效，请返回大厅刷新获取新委托' : merchant.description}
+                </p>
               </div>
             </div>
             <button
@@ -285,18 +301,22 @@ const NegotiationModal = () => {
             <div className="flex gap-2">
               <button
                 onClick={closeNegotiation}
-                className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-all"
+                className={`py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-all ${
+                  isBroken ? 'flex-1' : 'flex-1'
+                }`}
               >
-                离开
+                {isBroken ? '返回大厅' : '离开'}
               </button>
-              <button
-                onClick={handleAccept}
-                disabled={!canAccept}
-                className="flex-[2] py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-lg flex items-center justify-center gap-2"
-              >
-                <Handshake className="w-5 h-5" />
-                {!canAccept && !isBroken ? '仓库容量不足' : '达成协议并接单'}
-              </button>
+              {!isBroken && (
+                <button
+                  onClick={handleAccept}
+                  disabled={!canAccept}
+                  className="flex-[2] py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-lg flex items-center justify-center gap-2"
+                >
+                  <Handshake className="w-5 h-5" />
+                  {!canAccept ? '仓库容量不足' : '达成协议并接单'}
+                </button>
+              )}
             </div>
           </div>
         </div>
