@@ -22,6 +22,10 @@ export interface TripSettlement {
     actualReward: number;
     isLate: boolean;
     latePenalty: number;
+    advancePaymentReceived: number;
+    lightDamagePromise: boolean;
+    lightDamagePenalty: number;
+    lightDamageBroken: boolean;
   }[];
   tripCost: number;
   totalIncome: number;
@@ -31,6 +35,7 @@ export interface TripSettlement {
   events: string[];
   lateCount: number;
   damageCount: number;
+  lightDamageBrokenCount: number;
 }
 
 export const calculateReputationGrade = (score: number): { grade: ReputationGrade; priceBonus: number } => {
@@ -95,6 +100,7 @@ export const settleTrip = (
   let reputationChange = 0;
   let lateCount = 0;
   let damageCount = 0;
+  let lightDamageBrokenCount = 0;
   const eventDescriptions: string[] = [];
   
   let extraDelay = 0;
@@ -154,14 +160,31 @@ export const settleTrip = (
       totalExpense += latePenalty;
     }
     
+    let damageCompensation = 0;
     if (damaged > 0) {
-      const damageCompensation = Math.floor(commission.reward * (damaged / commission.quantity) * 0.5);
+      damageCompensation = Math.floor(commission.reward * (damaged / commission.quantity) * 0.5);
       totalExpense += damageCompensation;
+    }
+    
+    const lightDamagePromise = commission.specialTerms?.lightDamagePromise || false;
+    const damageRatio = damaged / commission.quantity;
+    let lightDamagePenalty = 0;
+    let lightDamageBroken = false;
+    if (lightDamagePromise) {
+      if (damaged > 0) {
+        lightDamageBroken = true;
+        lightDamageBrokenCount++;
+        lightDamagePenalty = Math.floor(commission.reward * 0.3);
+        totalExpense += lightDamagePenalty;
+        reputationChange -= 20;
+      } else {
+        reputationChange += 15;
+      }
     }
     
     const bonusMultiplier = 1 + (reputationBonus / 100);
     const baseReward = Math.floor(commission.reward * (delivered / commission.quantity) * bonusMultiplier);
-    const actualReward = Math.max(0, baseReward - latePenalty);
+    let actualReward = Math.max(0, baseReward - latePenalty - lightDamagePenalty);
     
     totalIncome += actualReward;
     
@@ -177,6 +200,8 @@ export const settleTrip = (
       damageCount++;
     }
     
+    const advancePaymentReceived = commission.advancePaymentReceived || 0;
+    
     return {
       commissionId: commission.id,
       goodsName,
@@ -187,6 +212,10 @@ export const settleTrip = (
       actualReward,
       isLate,
       latePenalty,
+      advancePaymentReceived,
+      lightDamagePromise,
+      lightDamagePenalty,
+      lightDamageBroken,
     };
   });
   
@@ -203,6 +232,7 @@ export const settleTrip = (
     events: eventDescriptions,
     lateCount,
     damageCount,
+    lightDamageBrokenCount,
   };
 };
 
@@ -261,6 +291,30 @@ export const generateLedgerEntries = (
         date,
         day,
         category: '货损',
+        createdAt: 0,
+      });
+    }
+    if (c.lightDamagePenalty > 0) {
+      entries.push({
+        id: '',
+        type: 'expense',
+        description: `违背轻损承诺罚款 - ${c.goodsName}`,
+        amount: c.lightDamagePenalty,
+        date,
+        day,
+        category: '罚款',
+        createdAt: 0,
+      });
+    }
+    if (c.advancePaymentReceived > 0) {
+      entries.push({
+        id: '',
+        type: 'income',
+        description: `（已收定金）${c.goodsName}`,
+        amount: 0,
+        date,
+        day,
+        category: '备注',
         createdAt: 0,
       });
     }

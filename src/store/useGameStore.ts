@@ -14,6 +14,8 @@ import type {
   Weather,
   GameEvent,
   ReputationGrade,
+  NegotiationState,
+  SpecialTerms,
 } from '../../shared/types';
 import { api } from '../services/api';
 import {
@@ -26,6 +28,10 @@ import {
   getCurrentDate,
   calculateWarehouseUsedSpace,
   calculateTotalGameHours,
+  createInitialNegotiationState,
+  performNegotiationAction,
+  finalizeCommissionWithTerms,
+  type NegotiationAction,
 } from '../utils/gameLogic';
 import {
   calculateReputationGrade,
@@ -67,6 +73,9 @@ interface GameState {
   currentTripId: string | null;
   pendingEvents: GameEvent[];
   
+  negotiationState: NegotiationState | null;
+  showNegotiation: boolean;
+  
   isLoading: boolean;
   isDispatching: boolean;
   error: string | null;
@@ -78,9 +87,15 @@ interface GameState {
   
   generateDailyCommissions: () => void;
   acceptCommission: (commissionId: string) => boolean;
+  acceptCommissionWithTerms: (commissionId: string, terms: SpecialTerms) => boolean;
   selectCommission: (commissionId: string) => void;
   selectVehicle: (vehicleId: string) => void;
   selectRoute: (routeId: string) => void;
+  
+  startNegotiation: (commissionId: string) => void;
+  makeNegotiationAction: (action: NegotiationAction) => void;
+  acceptNegotiatedCommission: () => boolean;
+  closeNegotiation: () => void;
   
   startTrip: () => Promise<boolean>;
   processTripEvents: (tripId: string) => void;
@@ -125,6 +140,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   showEvent: false,
   currentTripId: null,
   pendingEvents: [],
+  
+  negotiationState: null,
+  showNegotiation: false,
   
   isLoading: false,
   isDispatching: false,
@@ -229,6 +247,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       showEvent: false,
       currentTripId: null,
       pendingEvents: [],
+      negotiationState: null,
+      showNegotiation: false,
     });
     
     get().generateDailyCommissions();
@@ -282,14 +302,164 @@ export const useGameStore = create<GameState>((set, get) => ({
       } : c
     );
     
+    const newLedgerEntries: LedgerEntry[] = [...state.ledger];
+    let updatedGold = state.player.gold;
+    
+    if (commission.specialTerms?.advancePayment && commission.specialTerms.advancePayment > 0) {
+      updatedGold += commission.specialTerms.advancePayment;
+      newLedgerEntries.push({
+        id: generateId(),
+        type: 'income',
+        description: `预付款 - ${goods.name}`,
+        amount: commission.specialTerms.advancePayment,
+        date: getCurrentDate(state.player.currentDay),
+        day: state.player.currentDay,
+        category: '预付款',
+        createdAt: Date.now(),
+      });
+    }
+    
     const usedSpace = currentLoad + newLoad;
     
     set({
       commissions: updatedCommissions,
       warehouse: { ...state.warehouse, usedSpace },
+      player: { ...state.player, gold: updatedGold },
+      ledger: newLedgerEntries,
     });
     
+    if (commission.specialTerms?.advancePayment && commission.specialTerms.advancePayment > 0) {
+      const entry = newLedgerEntries[newLedgerEntries.length - 1];
+      api.ledger.post(entry);
+    }
+    
     return true;
+  },
+  
+  acceptCommissionWithTerms: (commissionId: string, terms: SpecialTerms) => {
+    const state = get();
+    const commission = state.commissions.find(c => c.id === commissionId);
+    if (!commission) return false;
+    
+    const finalized = finalizeCommissionWithTerms(commission, terms);
+    
+    const goods = state.goodsList.find(g => g.id === finalized.goodsId);
+    if (!goods) return false;
+    
+    const newLoad = finalized.quantity * goods.weight;
+    const currentLoad = calculateWarehouseUsedSpace(
+      state.commissions,
+      state.goodsList,
+      state.trips
+    );
+    
+    if (currentLoad + newLoad > state.warehouse.capacity) {
+      set({ error: '仓库容量不足' });
+      return false;
+    }
+    
+    const acceptedGameHours = calculateTotalGameHours(state.player.currentDay, state.player.timeOfDay);
+    
+    const updatedCommissions = state.commissions.map(c =>
+      c.id === commissionId ? {
+        ...finalized,
+        isAccepted: true,
+        acceptedAt: Date.now(),
+        acceptedGameHours,
+      } : c
+    );
+    
+    const newLedgerEntries: LedgerEntry[] = [...state.ledger];
+    let updatedGold = state.player.gold;
+    
+    if (terms.advancePayment > 0) {
+      updatedGold += terms.advancePayment;
+      newLedgerEntries.push({
+        id: generateId(),
+        type: 'income',
+        description: `预付款 - ${goods.name}`,
+        amount: terms.advancePayment,
+        date: getCurrentDate(state.player.currentDay),
+        day: state.player.currentDay,
+        category: '预付款',
+        createdAt: Date.now(),
+      });
+    }
+    
+    const usedSpace = currentLoad + newLoad;
+    
+    set({
+      commissions: updatedCommissions,
+      warehouse: { ...state.warehouse, usedSpace },
+      player: { ...state.player, gold: updatedGold },
+      ledger: newLedgerEntries,
+      negotiationState: null,
+      showNegotiation: false,
+    });
+    
+    if (terms.advancePayment > 0) {
+      const entry = newLedgerEntries[newLedgerEntries.length - 1];
+      api.ledger.post(entry);
+    }
+    
+    get().saveGame();
+    return true;
+  },
+  
+  startNegotiation: (commissionId: string) => {
+    const state = get();
+    const commission = state.commissions.find(c => c.id === commissionId);
+    if (!commission || !commission.merchant) return;
+    
+    const negState = createInitialNegotiationState(commission, commission.merchant);
+    set({
+      negotiationState: negState,
+      showNegotiation: true,
+    });
+  },
+  
+  makeNegotiationAction: (action: NegotiationAction) => {
+    const state = get();
+    if (!state.negotiationState) return;
+    
+    const commission = state.commissions.find(c => c.id === state.negotiationState?.commissionId);
+    if (!commission) return;
+    
+    const result = performNegotiationAction(
+      state.negotiationState,
+      action,
+      commission,
+      state.player.reputation
+    );
+    
+    if (result.breakdown) {
+      set({
+        negotiationState: result.newState,
+        error: `谈判破裂！${state.negotiationState.merchant.name} 已离开。`,
+      });
+    } else {
+      set({
+        negotiationState: result.newState,
+      });
+    }
+  },
+  
+  acceptNegotiatedCommission: () => {
+    const state = get();
+    if (!state.negotiationState) return false;
+    
+    const commissionId = state.negotiationState.commissionId;
+    const terms = state.negotiationState.currentTerms;
+    
+    return get().acceptCommissionWithTerms(commissionId, terms);
+  },
+  
+  closeNegotiation: () => {
+    set({
+      negotiationState: null,
+      showNegotiation: false,
+      error: null,
+    });
   },
   
   selectCommission: (commissionId: string) => {

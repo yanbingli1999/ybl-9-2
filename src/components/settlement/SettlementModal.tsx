@@ -1,4 +1,4 @@
-import { CheckCircle, XCircle, AlertTriangle, TrendingUp, TrendingDown, Coins, Star, Package, X } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, TrendingUp, TrendingDown, Coins, Star, Package, X, Clock, ShieldAlert } from 'lucide-react';
 import { useGameStore } from '../../store/useGameStore';
 import type { TripSettlement } from '../../utils/settlement';
 
@@ -74,7 +74,7 @@ const SettlementModal = ({ settlement, onClose }: SettlementModalProps) => {
             </div>
           </div>
 
-          <div className="flex items-center justify-center gap-4 py-3 bg-slate-50 rounded-xl">
+          <div className="flex flex-wrap items-center justify-center gap-3 py-3 bg-slate-50 rounded-xl">
             <div className="flex items-center gap-2">
               <Star className={`w-5 h-5 ${settlement.reputationChange >= 0 ? 'text-amber-500' : 'text-slate-400'}`} />
               <span className="text-slate-600">声望变化:</span>
@@ -96,6 +96,16 @@ const SettlementModal = ({ settlement, onClose }: SettlementModalProps) => {
                 {settlement.lateCount} 单
               </span>
             </div>
+            {(settlement.lightDamageBrokenCount ?? 0) > 0 && (
+              <>
+                <div className="w-px h-6 bg-slate-300" />
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="w-5 h-5 text-purple-500" />
+                  <span className="text-slate-600">轻损违约:</span>
+                  <span className="font-bold text-red-600">{settlement.lightDamageBrokenCount} 单</span>
+                </div>
+              </>
+            )}
           </div>
 
           <div>
@@ -120,6 +130,11 @@ const SettlementModal = ({ settlement, onClose }: SettlementModalProps) => {
                       </div>
                     </div>
                   </div>
+                  {(item.advancePaymentReceived ?? 0) > 0 && (
+                    <div className="text-xs text-amber-600 mb-2">
+                      已收定金: ¥{item.advancePaymentReceived}
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2 text-xs">
                     <span className={`px-2 py-1 rounded-full ${
                       item.delivered > 0 
@@ -142,6 +157,17 @@ const SettlementModal = ({ settlement, onClose }: SettlementModalProps) => {
                       <span className="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700">
                         完好准时
                       </span>
+                    )}
+                    {item.lightDamagePromise && (
+                      item.lightDamageBroken ? (
+                        <span className="px-2 py-1 rounded-full bg-purple-100 text-purple-700">
+                          ⚠ 轻损承诺违约 罚款 ¥{item.lightDamagePenalty}
+                        </span>
+                      ) : (
+                        <span className="px-2 py-1 rounded-full bg-purple-100 text-purple-700">
+                          ✔ 轻损承诺遵守
+                        </span>
+                      )
                     )}
                   </div>
                 </div>

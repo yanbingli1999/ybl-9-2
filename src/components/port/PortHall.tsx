@@ -1,9 +1,11 @@
-import { RefreshCw, Package } from 'lucide-react';
+import { RefreshCw, Package, Scale, Users } from 'lucide-react';
 import { useGameStore } from '../../store/useGameStore';
 import CommissionCard from './CommissionCard';
+import NegotiationModal from './NegotiationModal';
+import { PERSONALITY_LABELS } from '../../utils/gameLogic';
 
 const PortHall = () => {
-  const { commissions, generateDailyCommissions, warehouse, goodsList, player } = useGameStore();
+  const { commissions, generateDailyCommissions, warehouse, goodsList, player, showNegotiation } = useGameStore();
   
   const availableCommissions = commissions.filter(c => !c.isAccepted && !c.isCompleted);
   const acceptedCommissions = commissions.filter(c => c.isAccepted && !c.isCompleted);
@@ -13,8 +15,20 @@ const PortHall = () => {
   const totalCapacity = warehouse.capacity;
   const usagePercent = (usedSpace / totalCapacity) * 100;
 
+  const personalitySummary = () => {
+    const counts: Record<string, number> = {};
+    availableCommissions.forEach(c => {
+      if (c.merchant) {
+        const label = PERSONALITY_LABELS[c.merchant.personality];
+        counts[label] = (counts[label] || 0) + 1;
+      }
+    });
+    return Object.entries(counts);
+  };
+
   return (
     <div className="p-6">
+      {showNegotiation && <NegotiationModal />}
       <div className="max-w-7xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -33,6 +47,32 @@ const PortHall = () => {
         
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
+            <div className="bg-gradient-to-r from-amber-100 via-orange-50 to-amber-100 rounded-2xl p-5 mb-6 border-2 border-amber-200 shadow-sm">
+              <div className="flex items-start gap-4">
+                <div className="w-14 h-14 bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg">
+                  <Scale className="w-7 h-7 text-white" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-bold text-lg text-amber-900 flex items-center gap-2">
+                    谈判桌已就位
+                    <span className="px-2 py-0.5 bg-amber-600 text-white text-xs rounded-full">新功能</span>
+                  </h3>
+                  <p className="text-amber-800 text-sm mt-1">
+                    不想只按商人开价接单？点击委托卡片上的 <span className="font-bold text-indigo-700">「谈判」</span> 按钮，
+                    与商人讨价还价！注意观察每个商人的性格，谈判次数越多越容易谈崩哦~
+                  </p>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {personalitySummary().map(([label, count]) => (
+                      <span key={label} className="px-2 py-1 bg-white/70 text-amber-800 text-xs rounded-lg border border-amber-200">
+                        <Users className="w-3 h-3 inline mr-1" />
+                        {label}商人 x{count}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="mb-6">
               <h3 className="text-lg font-semibold text-slate-700 mb-4 flex items-center gap-2">
                 <Package className="w-5 h-5 text-amber-500" />
@@ -121,6 +161,31 @@ const PortHall = () => {
                   剩余空间: {totalCapacity - usedSpace}
                 </p>
               </div>
+            </div>
+            
+            <div className="bg-gradient-to-br from-indigo-50 to-purple-50 rounded-xl p-5 border border-indigo-100">
+              <h3 className="font-semibold text-indigo-800 mb-3 flex items-center gap-2">
+                <Scale className="w-4 h-4" />
+                谈判指南
+              </h3>
+              <ul className="space-y-2 text-sm text-indigo-700">
+                <li className="flex items-start gap-2">
+                  <span className="text-red-500 font-bold">↓</span>
+                  <span><b>压价</b>：让商人降低报酬，吝啬商人最反感</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-500 font-bold">⏱</span>
+                  <span><b>延期</b>：延长交货期限，急躁商人最反对</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-amber-500 font-bold">¥</span>
+                  <span><b>预付款</b>：先拿部分定金，精明商人不乐意</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-purple-500 font-bold">🛡</span>
+                  <span><b>承诺轻损</b>：若货损则重罚，重信誉商人喜欢</span>
+                </li>
+              </ul>
             </div>
             
             <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-xl p-5 border border-amber-100">

@@ -164,6 +164,67 @@ export interface SaveGame {
   savedAt: number;
 }
 
+export type MerchantPersonality = 'impatient' | 'miserly' | 'reputable' | 'generous' | 'nervous' | 'shrewd';
+
+export interface Merchant {
+  id: string;
+  name: string;
+  personality: MerchantPersonality;
+  avatar: string;
+  patience: number;
+  description: string;
+}
+
+export interface SpecialTerms {
+  priceCut: number;
+  extendedDeadline: number;
+  advancePayment: number;
+  lightDamagePromise: boolean;
+}
+
+export const DEFAULT_SPECIAL_TERMS: SpecialTerms = {
+  priceCut: 0,
+  extendedDeadline: 0,
+  advancePayment: 0,
+  lightDamagePromise: false,
+};
+
+export interface NegotiationState {
+  commissionId: string;
+  merchant: Merchant;
+  currentTerms: SpecialTerms;
+  round: number;
+  mood: number;
+  maxRounds: number;
+  breakdownChance: number;
+  log: string[];
+}
+
+export interface Commission {
+  id: string;
+  goodsId: string;
+  goodsName?: string;
+  destinationId: string;
+  destinationName?: string;
+  quantity: number;
+  reward: number;
+  deadlineHours: number;
+  fragility: number;
+  isAccepted: boolean;
+  isShipped?: boolean;
+  isCompleted?: boolean;
+  createdAt?: number;
+  acceptedAt?: number;
+  acceptedGameHours?: number;
+  shippedAt?: number;
+  shippedGameHours?: number;
+  completedAt?: number;
+  merchant?: Merchant;
+  specialTerms?: SpecialTerms;
+  advancePaymentReceived?: number;
+  lightDamagePenaltyPaid?: boolean;
+}
+
 export interface SettlementResult {
   tripId: string;
   commissions: {
@@ -174,6 +235,7 @@ export interface SettlementResult {
     damaged: number;
     reward: number;
     isLate: boolean;
+    lightDamageBroken?: boolean;
   }[];
   totalIncome: number;
   totalExpense: number;

@@ -1,6 +1,7 @@
-import { Package, MapPin, Clock, Coins, AlertTriangle, Check } from 'lucide-react';
+import { Package, MapPin, Clock, Coins, AlertTriangle, Check, MessageSquare, ShieldAlert, TrendingDown } from 'lucide-react';
 import type { Commission } from '../../../shared/types';
 import { useGameStore } from '../../store/useGameStore';
+import { PERSONALITY_LABELS, PERSONALITY_COLORS } from '../../utils/gameLogic';
 
 interface CommissionCardProps {
   commission: Commission;
@@ -15,13 +16,19 @@ const CommissionCard = ({
   showSelect = false,
   isSelected = false 
 }: CommissionCardProps) => {
-  const { acceptCommission, selectCommission, goodsList, cities, player, warehouse } = useGameStore();
+  const { acceptCommission, selectCommission, goodsList, cities, player, warehouse, startNegotiation } = useGameStore();
   
   const goods = goodsList.find(g => g.id === commission.goodsId);
   const destination = cities.find(c => c.id === commission.destinationId);
+  const merchant = commission.merchant;
+  const terms = commission.specialTerms;
   
   const handleAccept = () => {
     acceptCommission(commission.id);
+  };
+  
+  const handleNegotiate = () => {
+    startNegotiation(commission.id);
   };
   
   const handleSelect = () => {
@@ -44,6 +51,13 @@ const CommissionCard = ({
   const adjustedReward = Math.floor(commission.reward * bonusMultiplier);
   const isEmergency = commission.deadlineHours < 15;
 
+  const hasSpecialTerms = terms && (
+    terms.priceCut > 0 ||
+    terms.extendedDeadline > 0 ||
+    terms.advancePayment > 0 ||
+    terms.lightDamagePromise
+  );
+
   return (
     <div className={`relative bg-white rounded-xl shadow-md border-2 transition-all hover:shadow-lg ${
       isSelected ? 'border-amber-500 ring-2 ring-amber-500/30' : 'border-slate-200'
@@ -55,6 +69,21 @@ const CommissionCard = ({
       )}
       
       <div className="p-4">
+        {merchant && showAccept && !commission.isAccepted && (
+          <div className={`flex items-center gap-2 mb-3 p-2 rounded-lg border ${PERSONALITY_COLORS[merchant.personality]}`}>
+            <span className="text-2xl">{merchant.avatar}</span>
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-sm truncate">{merchant.name}</div>
+              <div className="text-xs opacity-80">
+                <span className="px-1.5 py-0.5 rounded bg-white/50 mr-1">
+                  {PERSONALITY_LABELS[merchant.personality]}
+                </span>
+                耐心:{merchant.patience}
+              </div>
+            </div>
+          </div>
+        )}
+        
         <div className="flex items-start justify-between mb-3">
           <div className="flex items-center gap-2">
             <span className="text-3xl">{goods?.icon || '📦'}</span>
@@ -84,6 +113,9 @@ const CommissionCard = ({
             <span>期限: </span>
             <span className={`font-medium ${isEmergency ? 'text-red-500' : 'text-slate-800'}`}>
               {commission.deadlineHours} 小时
+              {terms && terms.extendedDeadline > 0 && (
+                <span className="text-blue-500 text-xs ml-1">(+{terms.extendedDeadline})</span>
+              )}
             </span>
           </div>
           
@@ -95,6 +127,34 @@ const CommissionCard = ({
             </span>
           </div>
         </div>
+
+        {hasSpecialTerms && commission.isAccepted && (
+          <div className="mb-3 p-2 bg-indigo-50 rounded-lg border border-indigo-100">
+            <div className="text-xs font-medium text-indigo-700 mb-1">📜 特殊条款</div>
+            <div className="flex flex-wrap gap-1">
+              {terms && terms.priceCut > 0 && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-700 flex items-center gap-0.5">
+                  <TrendingDown className="w-3 h-3" />压价¥{terms.priceCut}
+                </span>
+              )}
+              {terms && terms.extendedDeadline > 0 && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 flex items-center gap-0.5">
+                  <Clock className="w-3 h-3" />延期{terms.extendedDeadline}h
+                </span>
+              )}
+              {terms && terms.advancePayment > 0 && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 flex items-center gap-0.5">
+                  <Coins className="w-3 h-3" />定金¥{terms.advancePayment}
+                </span>
+              )}
+              {terms && terms.lightDamagePromise && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 flex items-center gap-0.5">
+                  <ShieldAlert className="w-3 h-3" />承诺轻损
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         
         <div className="flex items-center justify-between pt-3 border-t border-slate-100">
           <div className="flex items-center gap-1">
@@ -102,6 +162,11 @@ const CommissionCard = ({
             <span className="text-xl font-bold text-amber-600">
               {adjustedReward.toLocaleString()}
             </span>
+            {terms && terms.priceCut > 0 && (
+              <span className="text-xs text-red-500 line-through ml-1">
+                {(commission.reward + terms.priceCut).toLocaleString()}
+              </span>
+            )}
             {player.priceBonus !== 0 && (
               <span className={`text-xs ${
                 player.priceBonus > 0 ? 'text-green-500' : 'text-red-500'
@@ -112,14 +177,23 @@ const CommissionCard = ({
           </div>
           
           {showAccept && !commission.isAccepted && !commission.isCompleted && (
-            <button
-              onClick={handleAccept}
-              disabled={warehouse.usedSpace + commission.quantity * (goods?.weight || 1) > warehouse.capacity}
-              className="flex items-center gap-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-medium rounded-lg hover:from-amber-400 hover:to-orange-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Check className="w-4 h-4" />
-              接单
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={handleNegotiate}
+                className="flex items-center gap-1 px-3 py-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-sm font-medium rounded-lg hover:from-indigo-400 hover:to-purple-400 transition-all"
+              >
+                <MessageSquare className="w-4 h-4" />
+                谈判
+              </button>
+              <button
+                onClick={handleAccept}
+                disabled={warehouse.usedSpace + commission.quantity * (goods?.weight || 1) > warehouse.capacity}
+                className="flex items-center gap-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-medium rounded-lg hover:from-amber-400 hover:to-orange-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Check className="w-4 h-4" />
+                接单
+              </button>
+            </div>
           )}
           
           {showSelect && commission.isAccepted && !commission.isCompleted && (
